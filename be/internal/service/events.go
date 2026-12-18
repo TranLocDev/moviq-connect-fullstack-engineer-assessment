@@ -31,7 +31,6 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (model.E
 	return s.store.CreateEvent(ctx, title, in.StartsAt.UTC(), in.Capacity)
 }
 
-// ListEvents returns upcoming events, soonest first.
 func (s *Service) ListEvents(ctx context.Context) ([]model.EventStats, error) {
 	return s.store.ListUpcomingEvents(ctx, s.now())
 }
@@ -41,7 +40,6 @@ func (s *Service) GetEvent(ctx context.Context, id string) (model.EventStats, er
 	return ev, mapErr(err)
 }
 
-// DeleteEvent removes the event and its registrations, and tells people who held a place.
 func (s *Service) DeleteEvent(ctx context.Context, id string) error {
 	var msgs []mailer.Message
 	err := s.store.InTx(ctx, func(q *store.Queries) error {
@@ -68,4 +66,21 @@ func (s *Service) DeleteEvent(ctx context.Context, id string) error {
 	}
 	s.send(ctx, msgs)
 	return nil
+}
+
+type AdminEventView struct {
+	Stats         model.EventStats
+	Registrations []model.Registration
+}
+
+func (s *Service) GetEventAdmin(ctx context.Context, id string) (AdminEventView, error) {
+	stats, err := s.GetEvent(ctx, id)
+	if err != nil {
+		return AdminEventView{}, err
+	}
+	regs, err := s.store.ListActive(ctx, id)
+	if err != nil {
+		return AdminEventView{}, err
+	}
+	return AdminEventView{Stats: stats, Registrations: regs}, nil
 }

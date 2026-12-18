@@ -1,4 +1,3 @@
-// Package store is the Postgres data access layer.
 package store
 
 import (
@@ -13,7 +12,6 @@ import (
 	"seats/migrations"
 )
 
-// Open connects to Postgres and checks the connection.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -28,7 +26,6 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies all pending embedded migrations.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()

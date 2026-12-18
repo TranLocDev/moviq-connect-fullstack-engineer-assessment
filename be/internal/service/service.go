@@ -1,4 +1,3 @@
-// Package service holds the business rules: seats, waitlist, promotion.
 package service
 
 import (
@@ -22,7 +21,6 @@ var (
 	ErrEmailMismatch = errors.New("email does not match this registration")
 )
 
-// ValidationError is a bad input value from the caller.
 type ValidationError struct {
 	Field   string
 	Message string
@@ -33,8 +31,8 @@ func (e *ValidationError) Error() string { return e.Field + ": " + e.Message }
 const verifyTTL = 24 * time.Hour
 
 type Options struct {
-	BaseURL string           // FE base URL, used for links in emails
-	Now     func() time.Time // defaults to time.Now; tests replace it
+	BaseURL string
+	Now     func() time.Time
 }
 
 type Service struct {
@@ -52,7 +50,6 @@ func New(st *store.Store, m mailer.Mailer, opts Options) *Service {
 	return &Service{store: st, mailer: m, baseURL: opts.BaseURL, now: func() time.Time { return now().UTC() }}
 }
 
-// send delivers emails after the transaction has committed. Best effort: failures are logged.
 func (s *Service) send(ctx context.Context, msgs []mailer.Message) {
 	ctx = context.WithoutCancel(ctx)
 	for _, m := range msgs {
@@ -69,10 +66,9 @@ func mapErr(err error) error {
 	return err
 }
 
-// newToken returns a random URL-safe token and the SHA-256 hash stored in the DB.
 func newToken() (string, []byte) {
 	b := make([]byte, 32)
-	_, _ = rand.Read(b) // never fails since Go 1.24
+	_, _ = rand.Read(b)
 	token := base64.RawURLEncoding.EncodeToString(b)
 	return token, hashToken(token)
 }

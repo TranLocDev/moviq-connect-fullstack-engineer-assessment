@@ -27,7 +27,6 @@ func (q *Queries) GetEvent(ctx context.Context, id string) (model.Event, error) 
 	return scanEvent(q.db.QueryRow(ctx, `SELECT `+eventCols+` FROM events WHERE id = $1`, id))
 }
 
-// LockEvent locks the event row until the transaction ends. Every change to seats goes through it.
 func (q *Queries) LockEvent(ctx context.Context, id string) (model.Event, error) {
 	return scanEvent(q.db.QueryRow(ctx, `SELECT `+eventCols+` FROM events WHERE id = $1 FOR UPDATE`, id))
 }
@@ -43,7 +42,6 @@ func (q *Queries) DeleteEvent(ctx context.Context, id string) error {
 	return nil
 }
 
-// $1 is "now", used to leave out expired pending registrations.
 const statsSelect = `
 SELECT e.id, e.title, e.starts_at, e.capacity, e.created_at,
        count(r.id) FILTER (WHERE r.status = 'confirmed'),
@@ -76,4 +74,10 @@ func (q *Queries) GetEventStats(ctx context.Context, id string, now time.Time) (
 	return scanStats(q.db.QueryRow(ctx, statsSelect+`
 WHERE e.id = $2
 GROUP BY e.id`, now, id))
+}
+
+func (q *Queries) CountEvents(ctx context.Context) (int, error) {
+	var n int
+	err := q.db.QueryRow(ctx, `SELECT count(*) FROM events`).Scan(&n)
+	return n, err
 }

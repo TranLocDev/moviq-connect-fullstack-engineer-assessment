@@ -1,4 +1,3 @@
-// Package model holds the domain types shared by store, service and handler.
 package model
 
 import "time"
@@ -20,12 +19,11 @@ type Event struct {
 	CreatedAt time.Time
 }
 
-// EventStats is an event with its registration counts.
 type EventStats struct {
 	Event
 	Confirmed  int
 	Waitlisted int
-	Pending    int // waiting for email confirmation, not expired
+	Pending    int
 }
 
 func (s EventStats) SeatsLeft() int {
@@ -39,8 +37,8 @@ type Registration struct {
 	Email           string
 	Status          Status
 	VerifyExpiresAt *time.Time
-	QueuedAt        *time.Time // when the email was confirmed
-	QueueSeq        *int64     // place in the queue, set under the event lock; orders the waitlist
+	QueuedAt        *time.Time
+	QueueSeq        *int64
 	PromotedAt      *time.Time
 	CancelledAt     *time.Time
 	CreatedAt       time.Time

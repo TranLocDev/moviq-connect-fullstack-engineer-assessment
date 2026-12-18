@@ -30,9 +30,6 @@ func validateRegistration(in RegisterInput) (name, email string, err error) {
 	return name, email, nil
 }
 
-// Register creates a pending registration and emails a confirmation link.
-// It holds no seat until the email is confirmed. The caller always shows the same
-// "check your email" message, so this never reveals whether the email was already registered.
 func (s *Service) Register(ctx context.Context, eventID string, in RegisterInput) error {
 	name, email, err := validateRegistration(in)
 	if err != nil {
@@ -56,14 +53,12 @@ func (s *Service) Register(ctx context.Context, eventID string, in RegisterInput
 		existing, err := q.FindActiveByEmail(ctx, ev.ID, email)
 		switch {
 		case err == nil && existing.Status == model.StatusPending:
-			// Not confirmed yet: send a fresh link, the old one stops working.
 			token, hash := newToken()
 			if err := q.RenewVerifyToken(ctx, existing.ID, hash, now.Add(verifyTTL)); err != nil {
 				return err
 			}
 			msgs = append(msgs, s.confirmEmail(ev, existing.Name, existing.Email, token))
 		case err == nil:
-			// Already confirmed or waitlisted: nothing to do.
 		case errors.Is(err, store.ErrNotFound):
 			token, hash := newToken()
 			if _, err := q.InsertPending(ctx, ev.ID, name, email, hash, now.Add(verifyTTL)); err != nil {
@@ -85,12 +80,10 @@ func (s *Service) Register(ctx context.Context, eventID string, in RegisterInput
 type VerifyResult struct {
 	Registration model.Registration
 	Event        model.Event
-	Position     int    // waitlist position, 0 when confirmed
-	TrackToken   string // secret for the tracking page /r/{token}
+	Position     int
+	TrackToken   string
 }
 
-// Verify confirms the email and gives the registration its place: a seat if one is
-// free, otherwise the end of the waitlist. Order is by confirmation time.
 func (s *Service) Verify(ctx context.Context, token string) (VerifyResult, error) {
 	hash := hashToken(token)
 	reg, err := s.store.GetByVerifyHash(ctx, hash)
@@ -108,7 +101,6 @@ func (s *Service) Verify(ctx context.Context, token string) (VerifyResult, error
 		if err != nil {
 			return err
 		}
-		// Read again under the lock: a concurrent call may have used this token.
 		reg, err := q.GetByVerifyHash(ctx, hash)
 		if err != nil {
 			return err
@@ -160,10 +152,9 @@ func (s *Service) Verify(ctx context.Context, token string) (VerifyResult, error
 type RegistrationView struct {
 	Registration model.Registration
 	Event        model.Event
-	Position     int // waitlist position, 0 when not waitlisted
+	Position     int
 }
 
-// GetRegistration loads a registration by its tracking token.
 func (s *Service) GetRegistration(ctx context.Context, token string) (RegistrationView, error) {
 	reg, err := s.store.GetByTrackHash(ctx, hashToken(token))
 	if err != nil {
@@ -184,10 +175,9 @@ func (s *Service) GetRegistration(ctx context.Context, token string) (Registrati
 
 type CancelResult struct {
 	Registration model.Registration
-	Promoted     *model.Registration // who got the freed seat, if anyone
+	Promoted     *model.Registration
 }
 
-// Cancel is the guest flow: the tracking token plus the email used to sign up.
 func (s *Service) Cancel(ctx context.Context, token, email string) (CancelResult, error) {
 	reg, err := s.store.GetByTrackHash(ctx, hashToken(token))
 	if err != nil {
@@ -202,13 +192,10 @@ func (s *Service) Cancel(ctx context.Context, token, email string) (CancelResult
 	})
 }
 
-// AdminCancel cancels any registration by ID.
 func (s *Service) AdminCancel(ctx context.Context, registrationID string) (CancelResult, error) {
 	return s.cancel(ctx, registrationID, nil)
 }
 
-// cancel frees the place. If it was a confirmed seat, the head of the waitlist is
-// promoted in the same transaction. Cancelling twice is not an error.
 func (s *Service) cancel(ctx context.Context, regID string, check func(model.Registration) error) (CancelResult, error) {
 	var res CancelResult
 	var msgs []mailer.Message
@@ -221,7 +208,7 @@ func (s *Service) cancel(ctx context.Context, regID string, check func(model.Reg
 		if err != nil {
 			return err
 		}
-		if reg, err = q.GetRegistration(ctx, regID); err != nil { // fresh read under the lock
+		if reg, err = q.GetRegistration(ctx, regID); err != nil {
 			return err
 		}
 		if check != nil {

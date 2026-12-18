@@ -1,6 +1,4 @@
 -- +goose Up
--- Waitlist order must follow the order in which places were given out (under the event lock).
--- queued_at can tie, so a sequence value taken under the lock decides the order.
 CREATE SEQUENCE registrations_queue_seq;
 ALTER TABLE registrations ADD COLUMN queue_seq bigint;
 DROP INDEX registrations_event_status_queue_idx;

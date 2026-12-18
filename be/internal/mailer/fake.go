@@ -5,7 +5,6 @@ import (
 	"sync"
 )
 
-// Fake keeps sent messages in memory. Used in tests.
 type Fake struct {
 	mu   sync.Mutex
 	msgs []Message

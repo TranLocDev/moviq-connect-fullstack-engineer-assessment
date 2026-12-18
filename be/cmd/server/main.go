@@ -11,13 +11,16 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"seats/internal/auth"
 	"seats/internal/config"
 	"seats/internal/handler"
+	"seats/internal/mailer"
+	"seats/internal/seed"
+	"seats/internal/service"
 	"seats/internal/store"
 )
 
 func main() {
-	// Local dev convenience: load .env if present. Real env vars win.
 	_ = godotenv.Load()
 
 	cfg, err := config.Load()
@@ -38,9 +41,29 @@ func main() {
 		log.Fatal(err)
 	}
 
+	st := store.New(pool)
+	if cfg.Seed {
+		if err := seed.Run(ctx, st, time.Now().UTC()); err != nil {
+			log.Fatalf("seed: %v", err)
+		}
+	}
+
+	smtp, err := mailer.NewSMTP(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPFrom)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	router := handler.New(handler.Deps{
+		Service:       service.New(st, smtp, service.Options{BaseURL: cfg.AppBaseURL}),
+		DB:            pool,
+		Signer:        auth.NewSigner(cfg.AuthSecret, 12*time.Hour),
+		AdminPassword: cfg.AdminPassword,
+		CORSOrigins:   cfg.CORSOrigins,
+	})
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           handler.NewRouter(pool),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

@@ -22,12 +22,10 @@ CREATE TABLE registrations (
     created_at        timestamptz NOT NULL DEFAULT now()
 );
 
--- One active registration per email per event (case-insensitive).
 CREATE UNIQUE INDEX registrations_active_email_uniq
     ON registrations (event_id, lower(email))
     WHERE status IN ('pending', 'confirmed', 'waitlisted');
 
--- Counting seats and ordering the waitlist.
 CREATE INDEX registrations_event_status_queue_idx
     ON registrations (event_id, status, queued_at, id);
 

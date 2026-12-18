@@ -1,4 +1,3 @@
-// Package mailer sends plain-text emails.
 package mailer
 
 import (
@@ -22,12 +21,11 @@ type Mailer interface {
 	Send(ctx context.Context, msg Message) error
 }
 
-// SMTP sends mail without auth or TLS: meant for a local catcher such as Mailpit.
 type SMTP struct {
 	addr     string
 	host     string
-	from     string // header value, e.g. "Seats <no-reply@seats.local>"
-	fromAddr string // envelope sender
+	from     string
+	fromAddr string
 }
 
 func NewSMTP(host string, port int, from string) (*SMTP, error) {

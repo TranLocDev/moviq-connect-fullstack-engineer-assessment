@@ -1,8 +1,5 @@
 package service_test
 
-// Integration tests against a real Postgres (the seats_test DB from docker-compose.local.yml).
-// The risky parts are transactions and locks, so the DB is not mocked.
-
 import (
 	"context"
 	"errors"
@@ -93,7 +90,6 @@ func (e *env) createEvent(capacity int) model.Event {
 
 var verifyLink = regexp.MustCompile(`/verify/([A-Za-z0-9_-]+)`)
 
-// register signs up and returns the token from the confirmation email.
 func (e *env) register(ev model.Event, email string) string {
 	e.t.Helper()
 	if err := e.svc.Register(e.ctx, ev.ID, service.RegisterInput{Name: "Guest", Email: email}); err != nil {
@@ -109,7 +105,6 @@ func (e *env) register(ev model.Event, email string) string {
 	return ""
 }
 
-// signup registers and confirms the email.
 func (e *env) signup(ev model.Event, email string) service.VerifyResult {
 	e.t.Helper()
 	res, err := e.svc.Verify(e.ctx, e.register(ev, email))
@@ -144,7 +139,6 @@ func wantStatus(t *testing.T, v service.RegistrationView, status model.Status, p
 	}
 }
 
-// T1
 func TestVerifyWithFreeSeatConfirms(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(2)
@@ -160,13 +154,12 @@ func TestVerifyWithFreeSeatConfirms(t *testing.T) {
 	}
 }
 
-// Registering alone holds no seat.
 func TestPendingHoldsNoSeat(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(1)
 
 	tokenA := e.register(ev, "a@x.com")
-	b := e.signup(ev, "b@x.com") // B confirms first
+	b := e.signup(ev, "b@x.com")
 	a, err := e.svc.Verify(e.ctx, tokenA)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +173,6 @@ func TestPendingHoldsNoSeat(t *testing.T) {
 	}
 }
 
-// T2
 func TestFullEventGoesToWaitlistInOrder(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(1)
@@ -193,7 +185,6 @@ func TestFullEventGoesToWaitlistInOrder(t *testing.T) {
 	wantStatus(t, e.view(c.TrackToken), model.StatusWaitlisted, 2)
 }
 
-// T3
 func TestConfirmedCancelPromotesHeadOfWaitlist(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(1)
@@ -219,7 +210,6 @@ func TestConfirmedCancelPromotesHeadOfWaitlist(t *testing.T) {
 	}
 }
 
-// T4
 func TestWaitlistedCancelPromotesNobody(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(1)
@@ -239,12 +229,11 @@ func TestWaitlistedCancelPromotesNobody(t *testing.T) {
 	wantStatus(t, e.view(c.TrackToken), model.StatusWaitlisted, 1)
 }
 
-// T5
 func TestConcurrentVerifyNeverOverbooks(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(3)
 	e.signup(ev, "a@x.com")
-	e.signup(ev, "b@x.com") // one seat left
+	e.signup(ev, "b@x.com")
 
 	const n = 20
 	tokens := make([]string, n)
@@ -294,13 +283,12 @@ func TestConcurrentVerifyNeverOverbooks(t *testing.T) {
 	}
 }
 
-// T6
 func TestDuplicateEmailAndRegisterAgain(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(5)
 
 	first := e.register(ev, "a@x.com")
-	second := e.register(ev, "A@X.com") // same email, other case: resend, no new row
+	second := e.register(ev, "A@X.com")
 	if got := e.countRows(ev.ID); got != 1 {
 		t.Fatalf("rows after duplicate: %d, want 1", got)
 	}
@@ -329,7 +317,6 @@ func TestDuplicateEmailAndRegisterAgain(t *testing.T) {
 	}
 }
 
-// T7
 func TestCancelChecksEmailAndIsIdempotent(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(1)
@@ -355,7 +342,6 @@ func TestCancelChecksEmailAndIsIdempotent(t *testing.T) {
 	wantStatus(t, e.view(c.TrackToken), model.StatusWaitlisted, 1)
 }
 
-// T8
 func TestVerifyExpiredOrUsedToken(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(5)
@@ -387,7 +373,7 @@ func TestNoChangesAfterEventStarts(t *testing.T) {
 	e := setup(t)
 	ev := e.createEvent(5)
 	a := e.signup(ev, "a@x.com")
-	pending := e.register(ev, "b@x.com")
+	e.register(ev, "b@x.com")
 
 	e.clock.Advance(8 * 24 * time.Hour)
 
@@ -397,7 +383,6 @@ func TestNoChangesAfterEventStarts(t *testing.T) {
 	if _, err := e.svc.Cancel(e.ctx, a.TrackToken, "a@x.com"); !errors.Is(err, service.ErrEventStarted) {
 		t.Fatalf("cancel: got %v", err)
 	}
-	_ = pending // its 24h link has expired by now as well
 }
 
 func TestDeleteEventEmailsActivePeople(t *testing.T) {

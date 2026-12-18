@@ -1,4 +1,3 @@
-// Package config loads the server configuration from environment variables.
 package config
 
 import (
@@ -22,7 +21,6 @@ type Config struct {
 	Seed          bool
 }
 
-// Load reads the config from the environment and fails fast on missing or invalid values.
 func Load() (Config, error) {
 	cfg := Config{
 		Port:          getenv("PORT", "8080"),

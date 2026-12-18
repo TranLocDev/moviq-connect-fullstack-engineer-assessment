@@ -41,7 +41,6 @@ func (q *Queries) GetByTrackHash(ctx context.Context, hash []byte) (model.Regist
 	return scanReg(q.db.QueryRow(ctx, `SELECT `+regCols+` FROM registrations WHERE track_token_hash = $1`, hash))
 }
 
-// FindActiveByEmail returns the pending, confirmed or waitlisted registration for this email, if any.
 func (q *Queries) FindActiveByEmail(ctx context.Context, eventID, email string) (model.Registration, error) {
 	return scanReg(q.db.QueryRow(ctx, `
 SELECT `+regCols+` FROM registrations
@@ -49,8 +48,6 @@ WHERE event_id = $1 AND lower(email) = lower($2)
   AND status IN ('pending', 'confirmed', 'waitlisted')`, eventID, email))
 }
 
-// ExpirePending cancels pending registrations whose confirmation link has expired.
-// The verify hash is kept so an old link still reports "expired" rather than "invalid".
 func (q *Queries) ExpirePending(ctx context.Context, eventID string, now time.Time) error {
 	_, err := q.db.Exec(ctx, `
 UPDATE registrations SET status = 'cancelled', cancelled_at = $2
@@ -65,15 +62,12 @@ VALUES ($1, $2, $3, 'pending', $4, $5)
 RETURNING `+regCols, eventID, name, email, verifyHash, expiresAt))
 }
 
-// RenewVerifyToken replaces the confirmation token, so older links stop working.
 func (q *Queries) RenewVerifyToken(ctx context.Context, id string, verifyHash []byte, expiresAt time.Time) error {
 	_, err := q.db.Exec(ctx, `
 UPDATE registrations SET verify_token_hash = $2, verify_expires_at = $3 WHERE id = $1`, id, verifyHash, expiresAt)
 	return err
 }
 
-// Queue gives a pending registration its place (confirmed or waitlisted) and its tracking token.
-// Call it under the event lock: queue_seq then follows the order places were given out.
 func (q *Queries) Queue(ctx context.Context, id string, status model.Status, trackHash []byte, now time.Time) (model.Registration, error) {
 	return scanReg(q.db.QueryRow(ctx, `
 UPDATE registrations
@@ -104,7 +98,6 @@ SELECT count(*) FROM registrations WHERE event_id = $1 AND status = 'confirmed'`
 	return n, err
 }
 
-// FirstWaitlisted returns the head of the waitlist, or ErrNotFound if it is empty.
 func (q *Queries) FirstWaitlisted(ctx context.Context, eventID string) (model.Registration, error) {
 	return scanReg(q.db.QueryRow(ctx, `
 SELECT `+regCols+` FROM registrations
@@ -113,7 +106,6 @@ ORDER BY queue_seq
 LIMIT 1`, eventID))
 }
 
-// WaitlistPosition is 1-based and computed at read time.
 func (q *Queries) WaitlistPosition(ctx context.Context, r model.Registration) (int, error) {
 	var n int
 	err := q.db.QueryRow(ctx, `
@@ -123,7 +115,6 @@ WHERE event_id = $1 AND status = 'waitlisted' AND queue_seq < $2`,
 	return n, err
 }
 
-// ListActive returns confirmed then waitlisted registrations, in queue order.
 func (q *Queries) ListActive(ctx context.Context, eventID string) ([]model.Registration, error) {
 	return collectRegs(q.db.Query(ctx, `
 SELECT `+regCols+` FROM registrations
