@@ -1,11 +1,13 @@
 # Seats
 
-A small event signup app. Organizers create events with a capacity, guests sign up. When an event is full, new guests join a waitlist; when someone cancels, the first person on the waitlist gets the seat automatically.
+A small app for event signup. The organizer creates events with a limited number of seats, and guests sign up. When an event is full, new guests go to the waitlist. When someone cancels, the first person on the waitlist gets the seat automatically.
 
 - Stack: Next.js 16 + TypeScript + Tailwind (`fe/`), Go + PostgreSQL 17 (`be/`), SMTP for email
 - Part 1 answers: [ANSWERS.md](ANSWERS.md)
 
 ## Run it
+
+> **Note:** Before you run the app, please create a `.env` file in the root folder and paste in the content I sent with the email. Then both FE and BE build with all the right variable values.
 
 ```bash
 docker compose up --build
@@ -18,11 +20,11 @@ docker compose up --build
 | Emails (Mailpit) | [http://localhost:8025](http://localhost:8025)                                |
 | API              | [http://localhost:8080](http://localhost:8080)                                |
 
-Migrations run and demo data is seeded on startup: "Go Hanoi Meetup" (full, 3 confirmed, 2 waitlisted) and "Intro to Postgres Workshop" (seats left). To try the flow: sign up on an event, open the email in Mailpit, click the link.
+When the app starts, it runs the migrations and adds demo data: "Go Hanoi Meetup" (full, 3 confirmed, 2 on the waitlist) and "Intro to Postgres Workshop" (still has seats). To try it, sign up for an event, open the email in Mailpit and click the link.
 
-Every setting has a default. To change one, `cp .env.example .env` and edit it. `APP_URL` and `API_URL` are the addresses the browser uses; `API_URL` is built into the frontend, so run `docker compose up --build` again after changing it. To send real emails, set `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` (e.g. Gmail with an App Password).
+Without `.env`, every setting has a default value. `.env.example` lists all the variables. `APP_URL` and `API_URL` are the addresses the browser uses. `API_URL` is built into the frontend, so after you change it, run `docker compose up --build` again. To send real emails, set `SMTP_HOST/PORT/USERNAME/PASSWORD/FROM` (for example Gmail with an App Password).
 
-Run without Docker (for development), with Go 1.26 and Node 20+:
+To run without Docker (for development), you need Go 1.26 and Node 20+:
 
 ```bash
 docker compose up -d postgres mailpit
@@ -36,43 +38,43 @@ cd fe && cp .env.example .env.local && npm install && npm run dev
 cd be && go test ./...   # needs the Postgres from compose; skipped if not reachable
 ```
 
-The seat and waitlist rules carry the real risk (transactions and locks), so they are tested against a real Postgres, not mocks:
+The seat and waitlist rules are where bugs hurt the most, because they depend on transactions and locks. So I test them with a real Postgres, not with mocks:
 
-- Free seat → confirmed; full event → waitlisted with the right position.
-- Confirmed guest cancels → first on the waitlist is promoted; a waitlisted guest cancelling promotes nobody.
-- 20 concurrent confirms for the last seat → exactly one wins (without `FOR UPDATE`, 8 of 20 won in one run).
-- Duplicate email (any case), wrong email, double cancel, expired or reused link.
-- Admin routes reject a missing, forged or expired token.
+- Free seat: the guest is confirmed. Full event: the guest goes to the waitlist with the right position.
+- A confirmed guest cancels: the first person on the waitlist gets the seat. A guest on the waitlist cancels: nobody is promoted.
+- 20 guests confirm at the same time for the last seat: only one gets it. When I removed `FOR UPDATE`, 8 of 20 got the seat in one run.
+- Same email twice (any case), wrong email, cancel twice, expired or used link.
+- Admin routes reject a missing, fake or expired token.
 
-Frontend flows were checked by hand; no automated FE tests.
+I checked the frontend flows by hand. There are no automated FE tests.
 
 ## Assumptions
 
-- One password-protected organizer; no guest accounts.
-- **A seat is given only after the guest confirms their email** (24h link), ordered by confirmation time. This is the extra feature: it stops people taking seats with someone else's email.
-- One active registration per email per event (case-insensitive); after cancelling you rejoin at the back.
-- The public page shows counts only; names and emails are visible to the organizer.
-- Guests manage their place from a private email link; cancelling also asks for their email.
-- Events must be in the future and are frozen once started. Capacity is fixed; deleting an event emails everyone affected.
-- Times are stored in UTC and shown in the browser's time zone.
+- There is one organizer with a password. Guests don't have accounts.
+- A guest only gets a place after they confirm their email (the link works for 24h). The order follows the confirm time. This is my one extra feature, because without it anyone can take seats with another person's email.
+- One email can have only one active registration per event (not case-sensitive). After cancelling, the guest can sign up again at the end of the line.
+- The public event page only shows counts. Only the organizer can see names and emails.
+- Guests manage their place from a private link in the email. To cancel, they also enter their email.
+- Events must be in the future. After an event starts, nothing can change. Capacity can't change after creation. When an event is deleted, everyone who had a place gets an email.
+- Times are saved in UTC and shown in the browser's time zone.
 
 ## Key decisions and trade-offs
 
-- **Row lock on the event** (`SELECT ... FOR UPDATE`) in every write. Simple and correct; serialises writes per event, fine at this scale.
-- **Cancel + promotion in one transaction**, so a seat is never lost or given twice.
-- **Waitlist ordered by a sequence**, not a timestamp (same-instant confirms were ordered by random UUID).
-- **Only the SHA-256 of link tokens is stored**: a leaked database leaks no working links.
-- **Confirmation is a POST from the page**, not a GET link, so email scanners cannot confirm for the guest.
-- **Emails sent after commit, best effort**: simpler than an outbox, at the risk of a lost email.
-- **Stateless signed admin token** (12h, Bearer header): FE and API are on different origins.
-- **Plain `net/http` + SQL**, no ORM: few dependencies, every query visible.
+- Every write (signup, confirm, cancel, delete) locks the event row with `SELECT ... FOR UPDATE`. It is simple and correct. Writes for one event run one by one, which is fine at this scale.
+- Cancel and promotion run in one transaction, so a seat is never lost or given to two people.
+- The waitlist order uses a sequence (`queue_seq`) instead of a timestamp. With a timestamp, two confirms at the same moment were ordered by random UUID.
+- Links use random tokens, and the database only saves their SHA-256. If the database leaks, the links still don't work.
+- The email link opens a page, and the page sends a POST to confirm. I didn't use a GET link to the API, because email scanners open links and would confirm for the guest.
+- Emails are sent after the commit. If sending fails, the app writes a log and keeps the signup. This is simpler than an outbox, but an email can be lost.
+- Admin login gives a signed token (12h) in the Bearer header, with no session on the server. FE and API run on different origins, and browsers often block third-party cookies.
+- I use plain `net/http` and SQL, with no ORM or framework. There are few dependencies and you can see every query.
 
 ## Not done / next steps
 
-- Rate limiting or CAPTCHA on signup.
-- Outbox + background email sending (Gmail SMTP adds ~4s to a signup).
-- Playwright tests for signup → confirm → cancel.
-- Edit events / grow capacity (promote from waitlist), past events list, CI.
+- Rate limit or CAPTCHA on signup (each signup sends an email).
+- An outbox and background sending for emails (with Gmail, a signup waits about 4s for SMTP).
+- Playwright tests for the signup, confirm and cancel flow.
+- Edit an event or add seats (and promote from the waitlist), a list of past events, and CI.
 
 ## Time spent
 
@@ -80,10 +82,10 @@ About **X hours** (backend ~X h, frontend ~X h, README and checks ~X h).
 
 ## AI usage notes
 
-Claude Code wrote most of the code in small steps; I reviewed every diff.
+I used Claude Code for most of the code. I worked in small steps and reviewed every diff.
 
-1. **Capacity check without a lock.** It counted confirmed guests then inserted, so two requests could both take the last seat. I required an event row lock and wrote the 20-concurrent test, then removed the lock once to prove the test fails.
-2. **Waitlist ordered by `(queued_at, id)`.** The concurrency test showed same-instant confirms ordered by random UUID. Replaced with a sequence taken under the lock.
-3. **Confirmation as `GET /verify/{token}` on the API.** Rejected: link scanners would confirm guests automatically. Changed to a page that sends a POST.
+1. **Capacity check without a lock.** The first version counted the confirmed guests and then inserted, so two requests could both see a free seat. I asked for a lock on the event row and wrote the test with 20 confirms at the same time. Then I removed the lock once to make sure the test really fails.
+2. **Waitlist ordered by `(queued_at, id)`.** It looked fine, but the concurrency test showed that guests who confirmed at the same moment were ordered by random UUID, so the wrong person could get the seat. I changed it to a sequence that is taken while the lock is held.
+3. **Confirm link as `GET /verify/{token}` on the API.** I didn't accept it, because email link scanners would confirm guests by themselves. I changed it to a page that sends a POST.
 
-Checked myself: cancel/promote logic line by line, token handling (hash only, constant-time password compare), CORS, email header injection, and that the API never reveals whether an email is registered.
+Things I didn't trust and checked myself: the cancel and promote logic line by line, how tokens are handled (only the hash is saved, the password compare is constant-time), CORS, email header injection, and that the API never shows whether an email is already registered.
