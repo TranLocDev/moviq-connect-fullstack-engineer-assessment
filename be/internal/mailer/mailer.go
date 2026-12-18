@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"mime"
 	"net"
@@ -26,19 +27,24 @@ type SMTP struct {
 	host     string
 	from     string
 	fromAddr string
+	auth     smtp.Auth
 }
 
-func NewSMTP(host string, port int, from string) (*SMTP, error) {
+func NewSMTP(host string, port int, username, password, from string) (*SMTP, error) {
 	a, err := mail.ParseAddress(from)
 	if err != nil {
 		return nil, fmt.Errorf("smtp from: %w", err)
 	}
-	return &SMTP{
+	m := &SMTP{
 		addr:     net.JoinHostPort(host, fmt.Sprint(port)),
 		host:     host,
 		from:     a.String(),
 		fromAddr: a.Address,
-	}, nil
+	}
+	if username != "" {
+		m.auth = smtp.PlainAuth("", username, password, host)
+	}
+	return m, nil
 }
 
 func (m *SMTP) Send(ctx context.Context, msg Message) error {
@@ -56,6 +62,16 @@ func (m *SMTP) Send(ctx context.Context, msg Message) error {
 	}
 	defer c.Close()
 
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err := c.StartTLS(&tls.Config{ServerName: m.host}); err != nil {
+			return err
+		}
+	}
+	if m.auth != nil {
+		if err := c.Auth(m.auth); err != nil {
+			return err
+		}
+	}
 	if err := c.Mail(m.fromAddr); err != nil {
 		return err
 	}

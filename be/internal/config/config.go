@@ -17,6 +17,8 @@ type Config struct {
 	AppBaseURL    string
 	SMTPHost      string
 	SMTPPort      int
+	SMTPUsername  string
+	SMTPPassword  string
 	SMTPFrom      string
 	Seed          bool
 }
@@ -30,6 +32,8 @@ func Load() (Config, error) {
 		CORSOrigins:   splitList(getenv("CORS_ORIGINS", "http://localhost:3000")),
 		AppBaseURL:    strings.TrimRight(getenv("APP_BASE_URL", "http://localhost:3000"), "/"),
 		SMTPHost:      getenv("SMTP_HOST", "localhost"),
+		SMTPUsername:  os.Getenv("SMTP_USERNAME"),
+		SMTPPassword:  os.Getenv("SMTP_PASSWORD"),
 		SMTPFrom:      getenv("SMTP_FROM", "Seats <no-reply@seats.local>"),
 	}
 

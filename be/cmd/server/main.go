@@ -48,7 +48,7 @@ func main() {
 		}
 	}
 
-	smtp, err := mailer.NewSMTP(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPFrom)
+	smtp, err := mailer.NewSMTP(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom)
 	if err != nil {
 		log.Fatal(err)
 	}
