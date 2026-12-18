@@ -11,7 +11,12 @@ import type {
   VerifyResult,
 } from "@/types/api";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+// Server components call the API from inside the network (e.g. http://api:8080 in Docker);
+// the browser uses the public URL.
+const API_URL =
+  typeof window === "undefined"
+    ? (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL)
+    : process.env.NEXT_PUBLIC_API_URL;
 
 export class ApiError extends Error {
   status: number;

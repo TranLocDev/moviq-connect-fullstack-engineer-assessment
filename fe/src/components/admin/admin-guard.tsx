@@ -7,6 +7,7 @@ import { getToken, subscribeSession } from "@/lib/session";
 
 export function AdminGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  // undefined = not read yet (server render), null = signed out.
   const token = useSyncExternalStore(subscribeSession, getToken, () => undefined);
 
   useEffect(() => {

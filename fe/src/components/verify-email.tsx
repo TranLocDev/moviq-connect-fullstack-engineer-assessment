@@ -11,6 +11,7 @@ export function VerifyEmail({ token }: { token: string }) {
   const started = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The token works once: in dev, Strict Mode runs effects twice, so guard the second call.
   useEffect(() => {
     if (started.current) {
       return;

@@ -85,6 +85,8 @@ type VerifyResult struct {
 }
 
 func (s *Service) Verify(ctx context.Context, token string) (VerifyResult, error) {
+	// Read once to learn the event, lock the event, then read again: the row may
+	// have changed while we waited for the lock (e.g. the same link clicked twice).
 	hash := hashToken(token)
 	reg, err := s.store.GetByVerifyHash(ctx, hash)
 	if err != nil {
@@ -208,6 +210,7 @@ func (s *Service) cancel(ctx context.Context, regID string, check func(model.Reg
 		if err != nil {
 			return err
 		}
+		// Re-read under the lock, same reason as in Verify.
 		if reg, err = q.GetRegistration(ctx, regID); err != nil {
 			return err
 		}
