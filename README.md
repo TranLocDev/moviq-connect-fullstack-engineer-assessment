@@ -51,8 +51,12 @@ fe/                         Next.js App Router
 Run locally for now:
 
 ```bash
-# Backend (http://localhost:8080)
+# Database (Postgres 17 on :5432, creates `seats` and `seats_test`)
+docker compose -f docker-compose.local.yml up -d
+
+# Backend (http://localhost:8080). Migrations run on startup.
 cd be
+cp .env.example .env   # then set AUTH_SECRET (32+ bytes)
 go run ./cmd/server
 
 # Frontend (http://localhost:3000)
